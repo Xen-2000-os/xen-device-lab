@@ -6,6 +6,8 @@ PKG="${PKG:?}"; MONKEY="${MONKEY:-300}"
 adb wait-for-device
 adb shell getprop ro.product.cpu.abilist > out/abilist.txt
 adb shell settings put global window_animation_scale 0
+adb shell wm size 1080x2400; adb shell wm density 420
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard || true
 adb logcat -c
 adb logcat -v time > out/logcat.txt 2>&1 &
 LOGPID=$!
@@ -14,8 +16,14 @@ REC=$!
 echo "install:" > out/steps.log
 adb install -r -g app.apk >> out/steps.log 2>&1 || { echo "FAIL install" > out/verdict.txt; cat out/steps.log; }
 if ! grep -q '^FAIL' out/verdict.txt 2>/dev/null; then
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >> out/steps.log 2>&1
-  sleep 8
+  ACT=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" | tail -1 | tr -d '\r')
+  echo "launch $ACT" >> out/steps.log
+  for t in 1 2 3 4; do
+    adb shell am start -W -n "$ACT" >> out/steps.log 2>&1
+    sleep 6
+    adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | grep -q "$PKG" && break
+    echo "launch retry $t" >> out/steps.log
+  done
   python3 lab/steps.py steps.json out 2>&1 | tee -a out/steps.log
   if [ "${MONKEY}" != "0" ]; then
     echo "monkey $MONKEY:" >> out/steps.log

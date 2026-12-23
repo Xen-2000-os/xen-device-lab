@@ -39,6 +39,9 @@ for i, st in enumerate(steps, 1):
         elif k == "long_press": sh("shell", "input", "swipe", str(v[0]), str(v[1]), str(v[0]), str(v[1]), "800")
         elif k in ("tap_text", "tap_id"):
             p = find(xml, "text", v) or find(xml, "content-desc", v) if k == "tap_text" else find(xml, "resource-id", v)
+            if not p:
+                time.sleep(2); xml = snap(i, "retry")
+                p = (find(xml, "text", v) or find(xml, "content-desc", v)) if k == "tap_text" else find(xml, "resource-id", v)
             if p: sh("shell", "input", "tap", str(p[0]), str(p[1]))
             else: print(f"step {i}: {k} '{v}' not found")
         elif k == "swipe": sh("shell", "input", "swipe", *[str(x) for x in v])
