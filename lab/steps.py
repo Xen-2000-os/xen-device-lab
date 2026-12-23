@@ -52,6 +52,7 @@ for i, st in enumerate(steps, 1):
         elif k == "wait": time.sleep(float(v))
         elif k == "launch": sh("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
         elif k == "shell": sh("shell", *str(v).split())
+        elif k == "shell_raw": sh("shell", str(v))  # one string, run by the device shell (allows ; and quotes)
         elif k == "screenshot": pass
         else: print(f"step {i}: unknown action {k}")
     except Exception as e: print(f"step {i} error: {e}")
