@@ -1,0 +1,81 @@
+name: device-run
+run-name: "device-run ${{ inputs.label }}"
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "APK URL or Google Drive file id (public link)"
+        required: true
+      package:
+        description: "Package name (blank = auto-detect)"
+        required: false
+        default: ""
+      steps:
+        description: "JSON list of steps, e.g. [{\"tap_text\":\"Next\"},{\"wait\":2}]"
+        required: false
+        default: "[]"
+      monkey:
+        description: "Monkey events after the script (0 = skip)"
+        required: false
+        default: "300"
+      api:
+        description: "Android API level (35, fallback 34)"
+        required: false
+        default: "35"
+      label:
+        description: "Free-text label for this run"
+        required: false
+        default: "run"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Download APK
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+        run: bash lab/fetch.sh "$APK_URL" app.apk
+      - name: Detect package
+        env:
+          PKG_IN: ${{ inputs.package }}
+        run: |
+          if [ -n "$PKG_IN" ]; then echo "PKG=$PKG_IN" >> $GITHUB_ENV; exit 0; fi
+          AAPT2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          PKG=$($AAPT2 dump packagename app.apk)
+          echo "PKG=$PKG" >> $GITHUB_ENV
+          $AAPT2 dump badging app.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code|launchable-activity)" || true
+      - name: Save steps
+        env:
+          STEPS: ${{ inputs.steps }}
+        run: printf '%s' "$STEPS" > steps.json
+      - name: Emulator run
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MONKEY: ${{ inputs.monkey }}
+        with:
+          api-level: ${{ inputs.api }}
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash lab/run.sh
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: devlab-results
+          path: out/
+          retention-days: 14
+      - name: Verdict
+        if: always()
+        run: |
+          cat out/verdict.txt 2>/dev/null || echo "no verdict"
+          grep -q '^PASS' out/verdict.txt
